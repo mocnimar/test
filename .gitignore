@@ -1,4 +1,4 @@
-/obj
-/bin
-/.vs
-/.sonarqube
+obj
+bin
+.vs
+.sonarqube
