@@ -7,42 +7,44 @@ on:
 #  pull_request:
 #    types: [opened, synchronize, reopened]
 jobs:
-  build:
-    name: Build and analyze
-    runs-on: windows-latest
+  build: 
+    runs-on: ubuntu-latest
+
     steps:
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: 17
-          distribution: 'zulu' # Alternative distribution options are available.
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
-      - name: Cache SonarQube Cloud packages
-        uses: actions/cache@v4
+          fetch-depth:  0  # Full history for SonarQube
+
+      - name: Set up . NET
+        uses: actions/setup-dotnet@v4
         with:
-          path: ~\sonar\cache
-          key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
-      - name: Cache SonarQube Cloud scanner
-        id: cache-sonar-scanner
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}\scanner
-          key: ${{ runner.os }}-sonar-scanner
-          restore-keys: ${{ runner.os }}-sonar-scanner
-      - name: Install SonarQube Cloud scanner
-        if: steps.cache-sonar-scanner.outputs.cache-hit != 'true'
-        shell: powershell
-        run: |
-          New-Item -Path ${{ runner.temp }}\scanner -ItemType Directory
-          dotnet tool update dotnet-sonarscanner --tool-path ${{ runner.temp }}\scanner
-      - name: Build and analyze
+          dotnet-version: '8.0'  # Adjust to your . NET version
+
+      - name:  Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Run tests with coverage
+        run: dotnet test --configuration Release --no-build --verbosity normal /p:CollectCoverage=true /p:CoverletOutputFormat=cobertura /p:CoverletOutput=./coverage/ --logger "trx;LogFileName=test-results.trx"
+
+      - name: SonarQube scan
+        uses: SonarSource/sonarcloud-github-action@master
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        shell: powershell
-        run: |
-          ${{ runner.temp }}\scanner\dotnet-sonarscanner begin /k:"mocnimar_test" /o:"mocnimar" /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
-          dotnet test --verbosity normal /p:CollectCoverage=true /p:CoverletOutputFormat=cobertura /p:CoverletOutput=./coverage/
-          ${{ runner.temp }}\scanner\dotnet-sonarscanner end /d:sonar.cs.vscoveragexml.reportsPaths=coverage/coverage.cobertura.xml /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+        with:
+          args: >
+            -Dsonar.projectKey=mocnimar_test
+            -Dsonar.organization=mocnimar
+            -Dsonar.cs.vscoveragexml.reportsPaths=**/coverage.cobertura.xml
+
+#      - name: Build and analyze
+#        env:
+#          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+#        shell: powershell
+#        run: |
+#          ${{ runner.temp }}\scanner\dotnet-sonarscanner begin /k:"mocnimar_test" /o:"mocnimar" /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+#          dotnet test --verbosity normal /p:CollectCoverage=true /p:CoverletOutputFormat=cobertura /p:CoverletOutput=./coverage/
+#          ${{ runner.temp }}\scanner\dotnet-sonarscanner end /d:sonar.cs.vscoveragexml.reportsPaths=coverage/coverage.cobertura.xml /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
